@@ -1,0 +1,36 @@
+name: build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: generate sources
+        run: bash gen.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+      - name: keystore
+        run: |
+          keytool -genkeypair -v -keystore ci.jks -alias r2xvm \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass r2xvm123 -keypass r2xvm123 -dname "CN=r2xvm"
+      - name: build
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: |
+          gradle :agent:assembleRelease :admin:assembleRelease \
+            -PbotToken="$BOT_TOKEN" \
+            -PksFile="$PWD/ci.jks" -PksPass=r2xvm123 \
+            -PksAlias=r2xvm -PksKeyPass=r2xvm123
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: '**/build/outputs/apk/release/*.apk'
